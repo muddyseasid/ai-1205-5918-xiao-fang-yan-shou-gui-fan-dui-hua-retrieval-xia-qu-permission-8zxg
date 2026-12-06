@@ -13,8 +13,15 @@ from urllib.parse import parse_qs, urlparse
 
 from .citation_grounding_check import CitationGroundingCheckService
 from .clause_hybrid_retriever import ClauseHybridRetrieverService, RetrievalRequest
-from .code_revision_chain import CodeRevisionChainService, RevisionFilterRequest
-from .core import FireRagError, FireWalStore, utc_now_iso
+from .code_revision_chain import (
+    INTENT_RETRO,
+    CodeRevisionChainService,
+    RevisionFilterRequest,
+    adjudicate_acceptance_basis,
+)
+from .code_revision_chain.revision_timeline import retro_citable_superseded_ids
+from .code_revision_chain.supersession import extract_clause_codes
+from .core import FireRagError, FireWalStore, SupersessionAclDeniedError, utc_now_iso
 from .district_acl_pruner import AclPruneRequest, DistrictAclPrunerService, InspectorPrincipal
 from .fire_corpus_version_db import (
     FireCorpusVersionDbService,
@@ -62,7 +69,19 @@ class FireRagRouter:
         )
 
     def ask_pipeline(self, payload: dict[str, Any], export_path: str | Path | None = None) -> dict[str, Any]:
-        """Execute full 7-module conversational fire-code inspection retrieval pipeline."""
+        """Execute full 7-module conversational fire-code inspection retrieval pipeline.
+
+        Version basis adjudication:
+
+        * ``query_time`` is the default version basis (latest acceptance).
+        * ``acceptance_date`` (ISO-8601) is the *original* acceptance date of the building
+          under review.  For a retro review of an old building it must equal the original
+          acceptance date; a new acceptance carries its own (current) date.
+        * ``retro_review`` (bool) explicitly marks a 复盘 request.  Without it, retro intent
+          is inferred from the dialog wording.
+        * ``review_time`` marks the wall-clock review moment (used to reject future dates);
+          defaults to ``query_time``.
+        """
         utterance = str(payload.get("query") or payload.get("utterance") or "").strip()
         if not utterance:
             raise ValueError("query/utterance must be non-empty")
@@ -70,11 +89,13 @@ class FireRagRouter:
         session_id = str(payload.get("session_id") or f"sess-{uuid.uuid4().hex[:8]}")
         history = tuple(str(t) for t in payload.get("history_turns", []))
         brigade_id = str(payload.get("brigade_id") or "HZ-ZHIDUI-01")
-        battalion_id = str(payload.get("battalion_id") or "XH-DADUI-01")
+        battalion_id = str(payload.get("baton_id") or payload.get("battalion_id") or "XH-DADUI-01")
         role = str(payload.get("role") or "FIELD_INSPECTOR")
         inspector_id = str(payload.get("inspector_id") or "inspector-cli")
         query_time = str(payload.get("query_time") or utc_now_iso())
+        review_time = str(payload.get("review_time") or query_time)
         expected_hash = str(payload.get("expected_config_hash") or "")
+        declared_acceptance_date = str(payload.get("acceptance_date") or "")
 
         meta = self.store.get_meta()
         active_rev = int(meta["revision"])
@@ -90,6 +111,36 @@ class FireRagRouter:
             DialogRewriteRequest(session_id=session_id, utterance=utterance, history_turns=history)
         )
 
+        all_clauses = tuple(self.store.load_all_clauses())
+
+        # 1. Adjudicate the version basis from date + wording.  An explicit
+        #    retro_review=True forces the retro branch even without retro wording.
+        basis = adjudicate_acceptance_basis(
+            utterance=utterance,
+            history_turns=history,
+            query_time=query_time,
+            declared_acceptance_date=declared_acceptance_date,
+            clauses=all_clauses,
+            review_time=review_time,
+        )
+        if bool(payload.get("retro_review")):
+            forced = adjudicate_acceptance_basis(
+                utterance="复盘 " + utterance,
+                history_turns=history,
+                query_time=query_time,
+                declared_acceptance_date=declared_acceptance_date,
+                clauses=all_clauses,
+                review_time=review_time,
+            )
+            if forced.intent == INTENT_RETRO:
+                basis = forced
+
+        version_basis_date = basis.basis_date
+        retro_locked = basis.retro
+        # For a retro review the original acceptance date is the basis; for a new
+        # acceptance the (possibly corrected) latest-version date is the basis.
+        effective_basis = version_basis_date
+
         principal = InspectorPrincipal(
             brigade_id=brigade_id,
             battalion_id=battalion_id,
@@ -100,32 +151,120 @@ class FireRagRouter:
             AclPruneRequest(principal=principal, expected_config_hash=active_hash)
         )
 
+        # 2. Resolve which clauses are citable on the adjudicated basis date.  Under a
+        #    retro lock the SUPERSEDED versions in force on the original acceptance date
+        #    are whitelisted for retrieval and verification.
+        retro_whitelist: tuple[str, ...] = ()
+        if retro_locked:
+            retro_whitelist = retro_citable_superseded_ids(
+                all_clauses,
+                effective_basis,
+                acl_res.authorized_clause_ids,
+            )
         rev_res = self.revision_chain.filter_effective(
             RevisionFilterRequest(
-                query_time=query_time,
+                query_time=effective_basis,
                 allowed_clause_ids=acl_res.authorized_clause_ids,
                 expected_config_hash=active_hash,
+                retro_locked=retro_locked,
+                allow_superseded_clause_ids=retro_whitelist,
             )
         )
+
+        # 3. Resolve supersession chains for any article number mentioned in the query.
+        #    * New acceptance / current wording: follow the chain forward through authorized
+        #      clauses only; an unauthorized successor denies the chain (越权拦截).
+        #    * Retro review: walk the chain from the historical version only up to the
+        #      version locked by the original acceptance date.
+        supersession_notes: list[dict[str, Any]] = []
+        retrieval_query = rewrite_res.rewritten_query
+        for code in extract_clause_codes(rewrite_res.rewritten_query):
+            if retro_locked:
+                chain = self.revision_chain.full_chain_for_code(
+                    clause_code=code,
+                    query_time=effective_basis,
+                    allowed_clause_ids=acl_res.authorized_clause_ids,
+                    clauses=all_clauses,
+                    allow_superseded=True,
+                )
+                if chain is not None and chain.terminal_clause_id not in rev_res.active_clause_ids:
+                    chain = None
+            else:
+                chain = self.revision_chain.resolve_successor_chain_for_code(
+                    clause_code=code,
+                    query_time=effective_basis,
+                    allowed_clause_ids=acl_res.authorized_clause_ids,
+                    clauses=all_clauses,
+                )
+            if chain is None:
+                continue
+            supersession_notes.append(chain.to_dict())
+            if chain.reason_code == "SUPERSESSION_SUCCESSOR_ACL_DENIED":
+                raise SupersessionAclDeniedError(
+                    f"Supersession chain for {code} crosses an unauthorized clause: {chain.denied_clause_id}"
+                )
+            if not retro_locked:
+                terminal = chain.terminal_clause(rev_res.active_clauses)
+                # An obsolete article number may map to a successor with a *different*
+                # number; inject the successor's number so the current version is retrieved.
+                if terminal is not None and terminal["clause_code"] != code:
+                    retrieval_query = f"{retrieval_query} {terminal['clause_code']}"
+        if not retro_locked:
+            mentioned = self.revision_chain.resolve_mentioned_chain(
+                text=rewrite_res.rewritten_query,
+                query_time=effective_basis,
+                allowed_clause_ids=acl_res.authorized_clause_ids,
+                clauses=all_clauses,
+            )
+            if mentioned is not None:
+                if mentioned.reason_code == "SUPERSESSION_SUCCESSOR_ACL_DENIED":
+                    raise SupersessionAclDeniedError(
+                        f"Supersession chain for {mentioned.start_clause_id} crosses an unauthorized "
+                        f"clause: {mentioned.denied_clause_id}"
+                    )
+                if mentioned.terminal_clause_id != mentioned.start_clause_id:
+                    supersession_notes.append(mentioned.to_dict())
+                    terminal = mentioned.terminal_clause(rev_res.active_clauses)
+                    start = next(
+                        (c for c in all_clauses if c["clause_id"] == mentioned.start_clause_id), None
+                    )
+                    if (
+                        terminal is not None
+                        and start is not None
+                        and terminal["clause_code"] != start["clause_code"]
+                    ):
+                        retrieval_query = f"{retrieval_query} {terminal['clause_code']}"
 
         ret_cfg = self.defaults.get("retrieval", {})
         retrieval_res = self.retriever.retrieve(
             RetrievalRequest(
-                rewritten_query=rewrite_res.rewritten_query,
+                rewritten_query=retrieval_query,
                 authorized_active_clauses=rev_res.active_clauses,
                 config_hash=active_hash,
                 top_k=int(payload.get("top_k") or ret_cfg.get("top_k", 5)),
                 temperature=float(ret_cfg.get("calibration_temperature", 1.35)),
                 ood_energy_threshold=float(ret_cfg.get("ood_energy_threshold", 0.45)),
                 ood_min_alignment=float(ret_cfg.get("ood_min_alignment", 0.40)),
+                retro_locked=retro_locked,
+                basis_date=effective_basis,
             )
         )
 
-        all_clauses = tuple(self.store.load_all_clauses())
+        # A retro review may legitimately cite the then-effective superseded version.
+        superseded_ids = tuple(
+            c["clause_id"]
+            for c in all_clauses
+            if c.get("status") == "SUPERSEDED"
+            and c["clause_id"] in rev_res.active_clause_ids
+            and c["clause_id"] in acl_res.authorized_clause_ids
+        )
         grounding_res = self.grounding.synthesize_and_verify(
             retrieval_result=retrieval_res,
             active_clauses=rev_res.active_clauses,
             all_clauses=all_clauses,
+            retro_locked=retro_locked,
+            basis_date=effective_basis,
+            allowed_superseded_clause_ids=superseded_ids,
         )
 
         transcript_id = str(payload.get("transcript_id") or f"tr-{uuid.uuid4().hex[:12]}")
@@ -140,6 +279,9 @@ class FireRagRouter:
                 revision_result=rev_res,
                 retrieval_result=retrieval_res,
                 grounding_result=grounding_res,
+                acceptance_basis=basis,
+                review_time=review_time,
+                supersession_chains=tuple(supersession_notes),
             ),
             export_path=export_path,
         )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..citation_grounding_check.contracts import GroundingAuditResult
@@ -25,6 +25,9 @@ class TranscriptAssembleRequest:
     revision_result: RevisionFilterResult
     retrieval_result: RetrievalResult
     grounding_result: GroundingAuditResult
+    acceptance_basis: Any = None
+    review_time: str = ""
+    supersession_chains: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
     def validate(self) -> None:
         if not self.transcript_id.strip():

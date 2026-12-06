@@ -43,6 +43,8 @@
 - 零引用废止条文不变量：`citation_grounding_check` 对每条核查依据逐句核对 `clause_id` 状态与 `[span_char_start, span_char_end)` / `[span_byte_start, span_byte_end)` 原串匹配，`revoked_citation_count` 恒为 `0`。
 - 数值精度不变量：max-shift Softmax 对 `[-500, 500]` 极端输入相对 50 位 `Decimal` 参考实现最大绝对误差 `< 1e-6`。
 - 版本广播一致性：`fire_corpus_version_db` 每次提交更新后同步广播 `config_hash` 至 `district_acl_pruner`、`code_revision_chain` 与 `fire_rag_transcript`。
+- 版本基准裁决不变量：旧楼复盘以原验收日期为版本基准并锁定当时生效版本（含 `SUPERSEDED` 原版本，`REVOKED` 除外）；新验收旧日期或问法/日期冲突不锁定版本，绝不引用旧版。
+- 替代链越权不变量：沿 `supersedes_id` 链召回继任条文的每一跳必须落在授权集合内，越权即 `SUPERSESSION_SUCCESSOR_ACL_DENIED`。修订 `REVOKED`/`SUPERSEDED` 条文被拒绝，替代链不可被误删。
 
 ## 5. 运行边界与非目标范围
 

@@ -110,6 +110,29 @@ class ConfigBoundTimelineCache:
         self.cached_clauses = tuple(clauses)
 
 
+def retro_citable_superseded_ids(
+    clauses: tuple[dict[str, Any], ...],
+    basis_date: str,
+    authorized_clause_ids: tuple[str, ...] | None = None,
+) -> tuple[str, ...]:
+    """Return SUPERSEDED clauses still inside their half-open window at the retro basis date.
+
+    These are the versions a retro review may lawfully cite; every id must also be in the
+    caller's authorized set.  REVOKED clauses are never included.
+    """
+    authorized = set(authorized_clause_ids) if authorized_clause_ids is not None else None
+    ids: list[str] = []
+    for clause in clauses:
+        cid = clause["clause_id"]
+        if clause.get("status") != "SUPERSEDED":
+            continue
+        if authorized is not None and cid not in authorized:
+            continue
+        if is_in_half_open_window(clause["eff_from"], clause.get("eff_to"), basis_date):
+            ids.append(cid)
+    return tuple(ids)
+
+
 def resolve_active_revisions(
     clauses: tuple[dict[str, Any], ...],
     query_time: str,
@@ -117,8 +140,15 @@ def resolve_active_revisions(
     expected_config_hash: str = "",
     strict_overlap: bool = False,
     allowed_clause_ids: tuple[str, ...] | None = None,
+    retro_locked: bool = False,
+    allow_superseded_clause_ids: tuple[str, ...] = (),
 ) -> RevisionFilterResult:
-    """Filter clauses by half-open interval [eff_from, eff_to) and active status, flagging overlaps."""
+    """Filter clauses by half-open interval [eff_from, eff_to) and active status, flagging overlaps.
+
+    When ``retro_locked`` is set the basis date is the original acceptance date, and a
+    SUPERSEDED clause still inside its own half-open window is citable (its successor's
+    effective supersede date marks the window end).  REVOKED clauses are never citable.
+    """
     if expected_config_hash and active_config_hash and expected_config_hash != active_config_hash:
         raise ConfigHashMismatchError(expected_config_hash, active_config_hash)
 
@@ -131,6 +161,7 @@ def resolve_active_revisions(
         )
 
     allowed_set = set(allowed_clause_ids) if allowed_clause_ids is not None else None
+    retro_citable = set(allow_superseded_clause_ids) if retro_locked else set()
     conflicted_ids = {c.clause_id_a for c in conflicts} | {c.clause_id_b for c in conflicts}
     active_rows: list[dict[str, Any]] = []
     active_ids: list[str] = []
@@ -153,6 +184,12 @@ def resolve_active_revisions(
         elif cid in conflicted_ids:
             effective = False
             reason = "ISOLATED_OVERLAP_CONFLICT"
+        elif status == "SUPERSEDED" and retro_locked and cid in retro_citable:
+            effective = True
+            reason = "RETRO_LOCKED_ORIGINAL_VERSION"
+        elif status == "SUPERSEDED" and retro_locked:
+            effective = False
+            reason = "SUPERSEDED_NOT_IN_RETRO_LOCK"
         else:
             effective = True
             reason = ""
@@ -184,6 +221,8 @@ def resolve_active_revisions(
         active_clauses=tuple(active_rows),
         active_clause_ids=tuple(active_ids),
         revoked_or_expired_ids=tuple(excluded_ids),
+        basis_date=query_time,
+        retro_locked=retro_locked,
         lineage=tuple(lineage),
         overlap_conflicts=tuple(conflicts),
         reason_code="REVISION_INTERVAL_OVERLAP" if conflicts else "OK",

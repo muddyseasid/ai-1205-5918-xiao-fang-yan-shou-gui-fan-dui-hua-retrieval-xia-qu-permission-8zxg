@@ -60,17 +60,26 @@ class RevisionLineageNode:
 
 @dataclass(frozen=True)
 class RevisionFilterRequest:
-    """Request to resolve active non-revoked clauses at query_time bound to config_hash."""
+    """Request to resolve active non-revoked clauses at query_time bound to config_hash.
+
+    ``query_time`` is the *version basis date*: for a retro review of an old building this
+    is the original acceptance date, not the wall-clock review time.  ``retro_locked``
+    enables citing the SUPERSEDED version that was in force on that basis date.
+    """
 
     query_time: str
     clauses: tuple[dict[str, Any], ...] | None = None
     allowed_clause_ids: tuple[str, ...] | None = None
     expected_config_hash: str = ""
     strict_overlap: bool = False
+    retro_locked: bool = False
+    allow_superseded_clause_ids: tuple[str, ...] = ()
 
     def validate(self) -> None:
         if not self.query_time.strip():
             raise ValueError("query_time must be non-empty ISO-8601 timestamp")
+        if not self.retro_locked and self.allow_superseded_clause_ids:
+            raise ValueError("allow_superseded_clause_ids requires retro_locked=True")
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,8 @@ class RevisionFilterResult:
     active_clauses: tuple[dict[str, Any], ...]
     active_clause_ids: tuple[str, ...]
     revoked_or_expired_ids: tuple[str, ...]
+    basis_date: str = ""
+    retro_locked: bool = False
     lineage: tuple[RevisionLineageNode, ...] = field(default_factory=tuple)
     overlap_conflicts: tuple[OverlapConflict, ...] = field(default_factory=tuple)
     reason_code: str = "OK"
@@ -89,6 +100,8 @@ class RevisionFilterResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "query_time": self.query_time,
+            "basis_date": self.basis_date or self.query_time,
+            "retro_locked": self.retro_locked,
             "config_hash": self.config_hash,
             "active_clause_ids": list(self.active_clause_ids),
             "revoked_or_expired_ids": list(self.revoked_or_expired_ids),

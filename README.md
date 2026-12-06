@@ -37,6 +37,11 @@ PYTHONPATH=src python3 -m fire_code_rag.cli ask-code \
   --history-json '["正在验收西湖区某58米一级耐火等级一类高层公共建筑，地上已设自动喷水灭火系统。"]' \
   --brigade HZ-ZHIDUI-01 --battalion XH-DADUI-01 --role FIELD_INSPECTOR
 
+# 旧楼复盘（沿用原验收日期生效版本；核查单标注适用版本）
+PYTHONPATH=src python3 -m fire_code_rag.cli ask-code \
+  --query "请复盘2018年6月1日验收的旧楼，按4.1.4核查地上防火分区面积" \
+  --acceptance-date 2018-06-01T00:00:00Z --review-time 2026-12-06T10:00:00Z
+
 # 乐观锁废止条文
 PYTHONPATH=src python3 -m fire_code_rag.cli revoke-clause \
   --clause-id GB55037-2022-7.1.4 --expected-revision 1

@@ -41,3 +41,25 @@
 | `REVISION_INTERVAL_OVERLAP` | 409 | 同条款号版本存在生效区间 `[eff_from, eff_to)` 重叠 |
 | `GROUNDING_REVOKED_CLAUSE_CITED` | 200 | 核查单引用了已废止或已替代条文 |
 | `GROUNDING_SPAN_MISMATCH` | 200 | 核查单引文片段或字节偏移与原文不一致 |
+| `ACCEPTANCE_DATE_REQUIRED` | 200 | 复盘请求缺少原验收日期，拒绝锁定历史版本 |
+| `INVALID_ACCEPTANCE_DATE` | 400 | 验收日期无法解析为 ISO-8601 |
+| `ACCEPTANCE_DATE_IN_FUTURE` | 200 | 验收/复盘基准日期晚于复核时刻 |
+| `STALE_ACCEPTANCE_DATE_FOR_NEW_ACCEPTANCE` | 200 | 新验收误带旧验收日期或要求旧版，拒绝旧版召回并回退现行版本 |
+| `ACCEPTANCE_DATE_PHRASING_CONFLICT` | 200 | 问法与日期冲突（复盘时点却要求现行版本，或新验收却要求旧版） |
+| `NO_VERSION_EFFECTIVE_AT_ACCEPTANCE_DATE` | 200 | 基准日期上无任何在效版本 |
+| `SUPERSESSION_SUCCESSOR_ACL_DENIED` | 403 | 替代链的继任条文超出调用方辖区/密级授权（越权拦截） |
+| `SUPERSESSION_TERMINAL_REVOKED` | 200 | 替代链终点为已废止条文 |
+| `REVISE_RETIRED_CLAUSE_REJECTED` | 409 | 试图修订已废止或已被替代的条文，拒绝发布并保留原替代链 |
+
+## 5. 验收日期与版本基准裁决
+
+1. **版本基准日期**：`query_time` 默认即版本基准日期；对旧楼复盘必须提供 `acceptance_date`（原验收日期），系统将基准日期锁定为原验收日期，并允许召回/核验该日期生效的 `SUPERSEDED` 原版本。
+2. **复盘沿用原版本**：`retro_review=true` 或问法含复盘标记（复盘/复查/回顾/原验收等）且可解析原验收日期时，`AcceptanceBasis.version_locked=true`；原版本仍遵守半开区间 `[eff_from, eff_to)`，`REVOKED` 一律不可引用。
+3. **新验收不带旧日期**：新验收问法一律使用复核时刻的现行版本；若携带的 `acceptance_date` 早于最新版本切换点，标记 `STALE_ACCEPTANCE_DATE_FOR_NEW_ACCEPTANCE`，基准日期回退至最新生效切换点，绝不引用旧版。
+4. **问法与日期冲突**：复盘时点却要求“现行/最新版”，或新验收却要求“旧版/已废止”，标记 `ACCEPTANCE_DATE_PHRASING_CONFLICT` 且不锁定版本，核查单显式标注冲突并回退现行版本。
+5. **替代链检索**：现行要求下按旧条号检索时，沿 `supersedes_id` 链正向定位继任条文（支持多跳、按基准日期的 as-of 语义）；每一跳均须在 `authorized_clause_ids` 内，越权即返回 `403 SUPERSESSION_SUCCESSOR_ACL_DENIED`。
+6. **核查单适用版本**：依据单逐句标注 `（版本X·现行版本/原版本）`，并在复盘时标注“适用：复盘原验收日期 … 生效版本”，使核查单可直接标明其适用版本。
+
+## 6. 修订保护
+
+对 `REVOKED` 或已被 `SUPERSEDED` 的条文提交 `REVISE` 一律拒绝（`409 REVISE_RETIRED_CLAUSE_REJECTED`），不写入任何修订、不改变 `revision`，原 `supersedes_id` 替代链与历史依据完整保留；只允许在链条当前 `ACTIVE` 版本之上继续修订。

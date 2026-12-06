@@ -22,6 +22,19 @@ REASON_SPAN_MISMATCH = "GROUNDING_SPAN_MISMATCH"
 REASON_REVOKED_CITED = "GROUNDING_REVOKED_CLAUSE_CITED"
 REASON_ACL_DENIED = "ACL_JURISDICTION_DENIED"
 
+# Acceptance-date deliberation and supersession-chain reason codes
+REASON_ACCEPTANCE_DATE_REQUIRED = "ACCEPTANCE_DATE_REQUIRED"
+REASON_INVALID_ACCEPTANCE_DATE = "INVALID_ACCEPTANCE_DATE"
+REASON_ACCEPTANCE_DATE_IN_FUTURE = "ACCEPTANCE_DATE_IN_FUTURE"
+REASON_STALE_ACCEPTANCE_DATE = "STALE_ACCEPTANCE_DATE_FOR_NEW_ACCEPTANCE"
+REASON_ACCEPTANCE_DATE_CONFLICT = "ACCEPTANCE_DATE_PHRASING_CONFLICT"
+REASON_NO_VERSION_AT_ACCEPTANCE = "NO_VERSION_EFFECTIVE_AT_ACCEPTANCE_DATE"
+REASON_AMBIGUOUS_ACCEPTANCE_DATE = "AMBIGUOUS_ACCEPTANCE_DATE_USES_CURRENT_VERSION"
+REASON_SUPERSESSION_ACL_DENIED = "SUPERSESSION_SUCCESSOR_ACL_DENIED"
+REASON_SUPERSESSION_TERMINAL_REVOKED = "SUPERSESSION_TERMINAL_REVOKED"
+REASON_SUPERSESSION_TERMINAL_NOT_EFFECTIVE = "SUPERSESSION_TERMINAL_NOT_EFFECTIVE"
+REASON_REVISE_RETIRED = "REVISE_RETIRED_CLAUSE_REJECTED"
+
 
 class FireRagError(Exception):
     """Base domain error carrying a structured reason code and HTTP status hint."""
@@ -71,6 +84,28 @@ class AclViolationError(FireRagError):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, reason_code=REASON_ACL_DENIED, status_code=403)
+
+
+class AcceptanceDateError(FireRagError):
+    """Raised when an acceptance/retro-review date cannot be adjudicated safely."""
+
+    def __init__(self, message: str, reason_code: str = REASON_INVALID_ACCEPTANCE_DATE, status_code: int = 400) -> None:
+        super().__init__(message, reason_code=reason_code, status_code=status_code)
+        self.reason_code_value = reason_code
+
+
+class SupersessionAclDeniedError(FireRagError):
+    """Raised when a successor clause in the supersession chain is not authorized."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, reason_code=REASON_SUPERSESSION_ACL_DENIED, status_code=403)
+
+
+class RetiredClauseRevisionError(FireRagError):
+    """Raised when trying to revise a revoked or already-superseded clause."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, reason_code=REASON_REVISE_RETIRED, status_code=409)
 
 
 class EmptyCorpusError(FireRagError):

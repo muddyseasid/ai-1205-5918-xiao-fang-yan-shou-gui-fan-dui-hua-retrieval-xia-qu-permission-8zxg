@@ -21,6 +21,9 @@ class RetrievalCandidate:
     raw_logit: float
     calibrated_prob: float
     matched_terms: tuple[str, ...] = ()
+    status: str = "ACTIVE"
+    superseded_by_id: str | None = None
+    applicable_version_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -35,6 +38,9 @@ class RetrievalCandidate:
             "raw_logit": round(self.raw_logit, 6),
             "calibrated_prob": round(self.calibrated_prob, 6),
             "matched_terms": list(self.matched_terms),
+            "status": self.status,
+            "superseded_by_id": self.superseded_by_id,
+            "applicable_version_note": self.applicable_version_note,
         }
 
 
@@ -49,6 +55,8 @@ class RetrievalRequest:
     temperature: float = 1.35
     ood_energy_threshold: float = 0.45
     ood_min_alignment: float = 0.40
+    retro_locked: bool = False
+    basis_date: str = ""
 
     def validate(self) -> None:
         if not self.rewritten_query.strip():
@@ -57,6 +65,8 @@ class RetrievalRequest:
             raise ValueError("top_k must be positive")
         if self.temperature <= 0.0:
             raise ValueError("temperature must be positive")
+        if self.retro_locked and not self.basis_date:
+            raise ValueError("basis_date is required when retro_locked=True")
 
 
 @dataclass(frozen=True)

@@ -57,15 +57,43 @@ def assemble_transcript_record(request: TranscriptAssembleRequest) -> Transcript
         )
     else:
         status_code = request.grounding_result.reason_code
+        # Each checklist item already names the version it was verified against; keep that
+        # tag so the printed checklist states its applicable version explicitly.
         for sent in request.grounding_result.memo_sentences:
             memo_lines.append(sent.statement_text)
+
+    basis = request.acceptance_basis
+    basis_payload: dict[str, Any] = {}
+    if basis is not None:
+        basis_payload = basis.to_dict() if hasattr(basis, "to_dict") else dict(basis)
+        if basis_payload.get("reason_code") == "OK":
+            if basis_payload.get("version_locked"):
+                memo_lines.insert(
+                    0,
+                    f"[版本基准] 复盘沿用原验收日期 {basis_payload.get('basis_date')} 生效版本，"
+                    f"复核时刻 {request.review_time or request.query_time}。",
+                )
+            else:
+                memo_lines.insert(
+                    0,
+                    f"[版本基准] 新验收按 {basis_payload.get('basis_date')} 现行版本核查。",
+                )
+        else:
+            memo_lines.insert(
+                0,
+                f"[版本基准冲突] {basis_payload.get('reason_code')}："
+                f"不得引用旧版，已回退至现行版本（基准 {basis_payload.get('basis_date')}）。",
+            )
 
     payload: dict[str, Any] = {
         "transcript_id": request.transcript_id,
         "session_id": request.rewrite_result.session_id,
         "query_time": request.query_time,
+        "review_time": request.review_time or request.query_time,
         "corpus_revision": request.corpus_revision,
         "config_hash": request.active_config_hash,
+        "acceptance_basis": basis_payload,
+        "supersession_chains": [dict(c) for c in request.supersession_chains],
         "rewrite": request.rewrite_result.to_dict(),
         "acl_pruning": request.acl_result.to_dict(),
         "revision_chain": request.revision_result.to_dict(),

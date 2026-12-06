@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..clause_hybrid_retriever.contracts import RetrievalCandidate
+from ..code_revision_chain.revision_timeline import is_in_half_open_window
 from ..core import REASON_OK, REASON_REVOKED_CITED, REASON_SPAN_MISMATCH
 from .contracts import GroundingAuditResult, MemoSentence, SentenceAuditDetail
 
@@ -12,8 +13,13 @@ from .contracts import GroundingAuditResult, MemoSentence, SentenceAuditDetail
 def build_memo_from_candidates(
     candidates: tuple[RetrievalCandidate, ...],
     max_sentences: int = 3,
+    basis_note: str = "",
 ) -> tuple[MemoSentence, ...]:
-    """Synthesize inspection memo sentences anchored to exact character and UTF-8 byte spans."""
+    """Synthesize inspection memo sentences anchored to exact character and UTF-8 byte spans.
+
+    The statement explicitly names the applicable version (and, for a retro review, the
+    original acceptance date) so the checklist itself states which version it applies to.
+    """
     sentences: list[MemoSentence] = []
     for idx, cand in enumerate(candidates[:max_sentences], start=1):
         raw_text = cand.raw_text
@@ -29,10 +35,15 @@ def build_memo_from_candidates(
         byte_start = 0
         byte_end = len(excerpt.encode("utf-8"))
 
+        status_tag = "原版本" if cand.status == "SUPERSEDED" else "现行版本"
         statement = (
             f"核查依据[{idx}]：依据《{cand.standard_code}》第{cand.clause_code}条"
-            f"（版本{cand.version_tag}），{excerpt}"
+            f"（版本{cand.version_tag}·{status_tag}），{excerpt}"
         )
+        if cand.applicable_version_note:
+            statement = f"{statement}［适用：{cand.applicable_version_note}］"
+        elif basis_note:
+            statement = f"{statement}［适用：{basis_note}］"
         sentences.append(
             MemoSentence(
                 sentence_index=idx,
@@ -54,8 +65,16 @@ def audit_memo_sentences(
     all_clauses: tuple[dict[str, Any], ...] = (),
     abstained: bool = False,
     abstain_reason: str = "",
+    retro_locked: bool = False,
+    basis_date: str = "",
+    allowed_superseded_clause_ids: tuple[str, ...] = (),
 ) -> GroundingAuditResult:
-    """Verify each memo sentence cites an active clause with exact character and byte span parity."""
+    """Verify each memo sentence cites an active clause with exact character and byte span parity.
+
+    In a retro review (``retro_locked``) the SUPERSEDED version that was in force on
+    ``basis_date`` is still a lawful citation, provided it is explicitly whitelisted in
+    ``allowed_superseded_clause_ids``.  REVOKED clauses remain never-citable.
+    """
     if abstained:
         return GroundingAuditResult(
             verdict="GROUNDED_ABSTAINED",
@@ -72,6 +91,21 @@ def audit_memo_sentences(
     active_map = {c["clause_id"]: c for c in active_clauses if c.get("status") == "ACTIVE"}
     all_map = {c["clause_id"]: c for c in all_clauses} if all_clauses else dict(active_map)
 
+    retro_citable: dict[str, dict[str, Any]] = {}
+    if retro_locked:
+        allowed = set(allowed_superseded_clause_ids)
+        for cid, clause in all_map.items():
+            if clause.get("status") != "SUPERSEDED" or cid in active_map:
+                continue
+            if cid not in allowed:
+                continue
+            # Defence in depth: a whitelisted superseded version must still be inside its
+            # own half-open window at the retro basis date (e.g. not revoked/expired).
+            if basis_date and not is_in_half_open_window(clause["eff_from"], clause.get("eff_to"), basis_date):
+                continue
+            retro_citable[cid] = clause
+    citable_map = {**active_map, **retro_citable}
+
     details: list[SentenceAuditDetail] = []
     grounded_count = 0
     ungrounded_count = 0
@@ -79,7 +113,7 @@ def audit_memo_sentences(
 
     for sent in memo_sentences:
         cid = sent.cited_clause_id
-        if cid not in active_map:
+        if cid not in citable_map:
             known = all_map.get(cid)
             is_revoked = known is not None and known.get("status") in {"REVOKED", "SUPERSEDED"}
             if is_revoked or cid in all_map:
@@ -100,7 +134,7 @@ def audit_memo_sentences(
             )
             continue
 
-        clause_text = active_map[cid]["raw_text"]
+        clause_text = citable_map[cid]["raw_text"]
         clause_bytes = clause_text.encode("utf-8")
         char_slice = clause_text[sent.span_char_start : sent.span_char_end]
 

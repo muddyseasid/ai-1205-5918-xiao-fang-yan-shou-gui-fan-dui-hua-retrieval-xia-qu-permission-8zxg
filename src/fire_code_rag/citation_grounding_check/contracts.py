@@ -63,6 +63,9 @@ class GroundingAuditRequest:
     all_clauses: tuple[dict[str, Any], ...] = ()
     abstained: bool = False
     abstain_reason: str = ""
+    retro_locked: bool = False
+    basis_date: str = ""
+    allowed_superseded_clause_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

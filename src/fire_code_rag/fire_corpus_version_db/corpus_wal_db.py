@@ -10,6 +10,7 @@ from ..core import (
     FireRagError,
     FireWalStore,
     OverlapRevisionError,
+    RetiredClauseRevisionError,
     StaleRevisionError,
     compute_config_hash,
     utc_now_iso,
@@ -115,6 +116,20 @@ def apply_revise_tx(
                 f"Target clause {request.target_clause_id} not found",
                 reason_code="CLAUSE_NOT_FOUND",
                 status_code=404,
+            )
+
+        # A REVOKED or already-SUPERSEDED clause is retired: revising it would rewrite
+        # historical evidence and could sever the supersession chain.  Refuse publication
+        # and leave the original chain untouched.
+        if target_row.get("status") == "REVOKED":
+            raise RetiredClauseRevisionError(
+                f"Clause {request.target_clause_id} is REVOKED and cannot be revised; "
+                "historical evidence and supersession chain are preserved"
+            )
+        if target_row.get("status") == "SUPERSEDED":
+            raise RetiredClauseRevisionError(
+                f"Clause {request.target_clause_id} is already SUPERSEDED by an existing successor; "
+                "revise the current version in the chain instead"
             )
 
         if any(c["clause_id"] == request.new_clause_id for c in clauses):

@@ -215,6 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     p_ask.add_argument("--battalion", default="XH-DADUI-01")
     p_ask.add_argument("--role", default="FIELD_INSPECTOR")
     p_ask.add_argument("--query-time", default=None)
+    p_ask.add_argument("--review-time", default=None, help="复核时刻（默认取 query-time）")
+    p_ask.add_argument("--acceptance-date", default=None, help="原验收日期（复盘时必填）")
+    p_ask.add_argument("--retro-review", action="store_true", help="显式标记为旧楼复盘")
     p_ask.add_argument("--history-json", default="[]")
     p_ask.add_argument("--db-path", default=None)
 
@@ -247,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
                 "battalion_id": args.battalion,
                 "role": args.role,
                 "query_time": args.query_time or utc_now_iso(),
+                "review_time": args.review_time or args.query_time or utc_now_iso(),
+                "acceptance_date": args.acceptance_date or "",
+                "retro_review": bool(args.retro_review),
             }
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))

@@ -56,6 +56,8 @@ class ClauseHybridRetrieverService:
             dense_weight=self.dense_weight,
             clause_number_boost=self.clause_number_boost,
             temperature=request.temperature,
+            retro_locked=request.retro_locked,
+            basis_date=request.basis_date,
         )
 
         is_ood = (

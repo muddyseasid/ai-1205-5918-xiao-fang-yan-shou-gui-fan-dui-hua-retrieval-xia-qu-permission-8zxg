@@ -194,6 +194,8 @@ def score_authorized_clauses(
     bm25_k1: float = 1.4,
     bm25_b: float = 0.72,
     temperature: float = 1.35,
+    retro_locked: bool = False,
+    basis_date: str = "",
 ) -> tuple[list[RetrievalCandidate], float, float]:
     """Score pre-pruned active clauses using BM25 + dense cosine + exact clause number bonus."""
     if not clauses:
@@ -271,6 +273,13 @@ def score_authorized_clauses(
 
     candidates: list[RetrievalCandidate] = []
     for (clause, sparse_val, dense_val, bonus_val, raw_logit, matched_terms), prob in zip(scored_rows, probs):
+        status = clause.get("status", "ACTIVE")
+        note = ""
+        if retro_locked and status == "SUPERSEDED":
+            note = (
+                f"复盘沿用原验收日期 {basis_date or clause.get('eff_from', '')} 生效的原版本"
+                f"（{clause.get('standard_code', '')} {clause.get('version_tag', '')}）"
+            )
         candidates.append(
             RetrievalCandidate(
                 clause_id=clause["clause_id"],
@@ -284,6 +293,9 @@ def score_authorized_clauses(
                 raw_logit=raw_logit,
                 calibrated_prob=prob,
                 matched_terms=matched_terms,
+                status=status,
+                superseded_by_id=clause.get("superseded_by_id"),
+                applicable_version_note=note,
             )
         )
 
