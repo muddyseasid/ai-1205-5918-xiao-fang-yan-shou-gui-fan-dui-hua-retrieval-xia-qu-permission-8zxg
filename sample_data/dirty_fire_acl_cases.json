@@ -1,0 +1,63 @@
+{
+  "offset_cases": [
+    {
+      "case_id": "TRAP45-FULLWIDTH-EMOJI",
+      "history": [
+        "核验一级耐火等级一类高层公共建筑（建筑高度６２ｍ）。"
+      ],
+      "utterance": "请按ＧＢ５５０３７　４．１．４核查🔥该建筑地上防火分区面积，注意e\u0301标志位。"
+    }
+  ],
+  "interval_cases": [
+    {
+      "case_id": "TRAP23-HALF-OPEN-BOUNDARY",
+      "clause_code": "4.1.4",
+      "boundary_timestamp": "2023-06-01T00:00:00Z",
+      "pre_boundary_timestamp": "2023-05-31T23:59:59Z"
+    },
+    {
+      "case_id": "TRAP25-OVERLAP-REVISION",
+      "conflicting_versions": [
+        {
+          "clause_id": "GB55037-2022-4.1.4",
+          "clause_code": "4.1.4",
+          "eff_from": "2023-06-01T00:00:00Z",
+          "eff_to": "2026-01-01T00:00:00Z",
+          "status": "ACTIVE"
+        },
+        {
+          "clause_id": "GB55037-2025-4.1.4-DRAFT",
+          "clause_code": "4.1.4",
+          "eff_from": "2025-10-01T00:00:00Z",
+          "eff_to": null,
+          "status": "ACTIVE"
+        }
+      ]
+    }
+  ],
+  "numerical_and_empty_cases": [
+    {
+      "case_id": "TRAP31-EXTREME-LOGITS",
+      "logits": [-500.0, -120.0, 0.0, 498.5, 500.0]
+    },
+    {
+      "case_id": "TRAP43-EMPTY-ACL-CORPUS",
+      "brigade_id": "HZ-ZHIDUI-01",
+      "battalion_id": "XH-DADUI-01",
+      "role": "GUEST_AUDITOR",
+      "query": "查询涉密地下指挥所七氟丙烷泄压口"
+    },
+    {
+      "case_id": "TRAP44-OOD-OUT-OF-DOMAIN",
+      "brigade_id": "HZ-ZHIDUI-01",
+      "battalion_id": "XH-DADUI-01",
+      "role": "FIELD_INSPECTOR",
+      "query": "今天沪深300指数涨跌幅和红烧肉冰糖炒糖色火候是多少"
+    }
+  ],
+  "concurrency_and_hash_cases": {
+    "stale_expected_revision": 0,
+    "target_revise_clause_id": "GB55037-2022-7.1.4",
+    "new_text": "建筑高度大于32m的二类高层公共建筑和建筑高度大于54m的住宅建筑应采用防烟楼梯间；前室净面积应符合规定并设机械加压送风或自然排烟。"
+  }
+}

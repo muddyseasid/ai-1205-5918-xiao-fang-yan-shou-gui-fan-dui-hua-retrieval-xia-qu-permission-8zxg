@@ -1,0 +1,17 @@
+services:
+  fire-code-rag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18718}:8000"
+    environment:
+      FIRE_RAG_DB_PATH: "/app/var/fire_code_rag.db"
+      FIRE_RAG_CONFIG_DIR: "/app/configs"
+      FIRE_RAG_SAMPLE_DIR: "/app/sample_data"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

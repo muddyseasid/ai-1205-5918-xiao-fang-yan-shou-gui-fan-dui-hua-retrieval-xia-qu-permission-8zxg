@@ -1,0 +1,26 @@
+{
+  "service_name": "fire-code-rag",
+  "schema_version": "1.0.0",
+  "retrieval": {
+    "sparse_weight": 0.58,
+    "dense_weight": 0.42,
+    "clause_number_boost": 3.5,
+    "bm25_k1": 1.4,
+    "bm25_b": 0.72,
+    "dense_dim": 32,
+    "top_k": 5,
+    "calibration_temperature": 1.35,
+    "ood_energy_threshold": 0.45,
+    "ood_min_alignment": 0.40
+  },
+  "grounding": {
+    "require_exact_span": true,
+    "allow_revoked_citations": false,
+    "min_quote_overlap_ratio": 1.0
+  },
+  "wal": {
+    "busy_timeout_ms": 5000,
+    "journal_mode": "WAL",
+    "synchronous": "NORMAL"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "policy_version": "2026.04",
+  "jurisdiction_tree": {
+    "ZJ-ZONGDUI": {
+      "HZ-ZHIDUI-01": [
+        "XH-DADUI-01",
+        "SC-DADUI-02",
+        "BJ-DADUI-03"
+      ],
+      "NB-ZHIDUI-02": [
+        "YZ-DADUI-01",
+        "BL-DADUI-02"
+      ]
+    }
+  },
+  "roles": {
+    "SENIOR_INSPECTOR": {
+      "max_clearance": "CLASSIFIED_SITE",
+      "allow_cross_battalion": true
+    },
+    "FIELD_INSPECTOR": {
+      "max_clearance": "LOCAL_DETAIL",
+      "allow_cross_battalion": false
+    },
+    "TRAINEE": {
+      "max_clearance": "PUBLIC_CODE",
+      "allow_cross_battalion": false
+    },
+    "GUEST_AUDITOR": {
+      "max_clearance": "NONE",
+      "allow_cross_battalion": false
+    }
+  },
+  "clearance_levels": [
+    "NONE",
+    "PUBLIC_CODE",
+    "LOCAL_DETAIL",
+    "CLASSIFIED_SITE"
+  ]
+}

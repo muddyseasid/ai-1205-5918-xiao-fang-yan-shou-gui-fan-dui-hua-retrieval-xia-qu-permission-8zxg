@@ -1,0 +1,53 @@
+[
+  {
+    "session_id": "INSP-HZ-2026-001",
+    "brigade_id": "HZ-ZHIDUI-01",
+    "battalion_id": "XH-DADUI-01",
+    "role": "FIELD_INSPECTOR",
+    "query_time": "2026-05-15T10:30:00Z",
+    "turns": [
+      {
+        "turn_index": 1,
+        "utterance": "正在验收西湖区某58米一级耐火等级一类高层公共建筑，地上已设自动喷水灭火系统。"
+      },
+      {
+        "turn_index": 2,
+        "utterance": "请核查该建筑地上防火分区最大允许建筑面积以及消防电梯载重要求。"
+      }
+    ]
+  },
+  {
+    "session_id": "INSP-HZ-2026-002",
+    "brigade_id": "HZ-ZHIDUI-01",
+    "battalion_id": "XH-DADUI-01",
+    "role": "SENIOR_INSPECTOR",
+    "query_time": "2026-05-15T11:00:00Z",
+    "turns": [
+      {
+        "turn_index": 1,
+        "utterance": "核查涉密战备地下指挥所核心机房，耐火等级一级。"
+      },
+      {
+        "turn_index": 2,
+        "utterance": "上述场所的七氟丙烷气体灭火系统泄压口位置有什么强制规范？"
+      }
+    ]
+  },
+  {
+    "session_id": "INSP-NB-2026-003",
+    "brigade_id": "NB-ZHIDUI-02",
+    "battalion_id": "BL-DADUI-02",
+    "role": "FIELD_INSPECTOR",
+    "query_time": "2026-05-15T14:20:00Z",
+    "turns": [
+      {
+        "turn_index": 1,
+        "utterance": "北仑港区二级耐火等级丙类多层厂房及临港仓储区准备竣工验收。"
+      },
+      {
+        "turn_index": 2,
+        "utterance": "这类厂房安全出口直线距离和事故废水收集池怎么查？"
+      }
+    ]
+  }
+]

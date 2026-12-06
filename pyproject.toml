@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fire-code-rag"
+version = "0.1.0"
+description = "Fire inspection specification conversational retrieval with jurisdiction ACL pre-pruning and code revision invalidation"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
